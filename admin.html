@@ -297,6 +297,8 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     setTimeout(() => {
       clearForm();
       btn.style.background = '';
+      btn.disabled = false;
+      btn.textContent = '저장';
     }, 1500);
   } catch(e) {
     showStatus('저장 실패: ' + e.message, 'error');
@@ -410,21 +412,32 @@ window.deleteMed = async (id) => {
 };
 
 window.editMed = async (id) => {
-  const q = query(collection(db, 'meditations'));
-  const snap = await getDocs(q);
-  const d = snap.docs.find(d => d.id === id);
-  if (!d) return;
-  const m = d.data();
+  // 캐시에서 먼저 찾고, 없으면 DB 직접 조회
+  let m = null;
+  if (_listCache) {
+    const found = _listCache.find(item => item.id === id);
+    if (found) m = found.m;
+  }
+  if (!m) {
+    try {
+      const { getDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+      const snap = await getDoc(doc(db, 'meditations', id));
+      if (!snap.exists()) return;
+      m = snap.data();
+    } catch(e) { alert('불러오기 실패: ' + e.message); return; }
+  }
   document.getElementById('fTitle').value = m.title || '';
   document.getElementById('fDate').value = m.date || '';
   document.getElementById('fBook').value = m.book || '';
   document.getElementById('fChapter').value = m.chapter || '';
   document.getElementById('fVerseStart').value = m.verseStart || '';
-  document.getElementById('fVerseEnd').value = m.verseEnd || '';
+  document.getElementById('fVerseEnd').value = m.verseEnd && m.verseEnd !== m.verseStart ? m.verseEnd : '';
   document.getElementById('fContent').value = m.content || '';
   document.getElementById('fSeries').value = m.series || '';
-  document.getElementById('saveBtn').textContent = '수정 저장';
-  document.getElementById('saveBtn').dataset.editId = id;
+  const saveBtn = document.getElementById('saveBtn');
+  saveBtn.textContent = '수정 저장';
+  saveBtn.dataset.editId = id;
+  saveBtn.disabled = false;
   showTab('write');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
