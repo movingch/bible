@@ -635,6 +635,26 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
   }
 }
 
+.lect-open{width:100%}
+.lect-note{margin-top:8px;font-size:.85rem;color:var(--muted);line-height:1.6}
+.lect-view{position:fixed;inset:0;z-index:8000;overflow-y:auto;background:var(--paper);color:var(--ink);overscroll-behavior:contain}
+.lect-view[hidden]{display:none}
+.lect-head{position:sticky;top:0;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 0 4px}
+.lect-inner{max-width:760px;margin:0 auto;padding:0 16px}
+.lect-nav{display:flex;align-items:center;gap:6px}
+.lect-date{flex:1;position:relative;text-align:center;font-weight:900;font-size:1.15rem}
+.lect-date input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.lect-date input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.lect-tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
+.lect-tabs:empty{display:none}
+.lect-tabs button{flex:none}
+.lect-tabs button[aria-pressed="true"]{background:var(--blue-dark);border-color:var(--blue-dark);color:var(--paper)}
+.lect-body{padding-bottom:80px;font-size:var(--reader-size,1.15rem);line-height:1.9}
+.lect-body .lect-note{margin:14px 0}
+.lect-body h3{margin:28px 0 10px;scroll-margin-top:170px}
+.lect-body p{margin:0 0 .5em}
+.lect-done{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:36px;padding:18px;border:1px solid var(--line);border-radius:16px;font-weight:900;cursor:pointer}
+.lect-done input{width:22px;height:22px}
 </style>
 </head>
 <body>
@@ -646,6 +666,11 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
     </div>
 
     
+
+    <section class="panel">
+      <button id="lectOpen" class="mini-btn primary-btn lect-open" type="button">📖 성경읽기</button>
+      <div id="lectSummary" class="lect-note">성서정과를 불러오는 중...</div>
+    </section>
 
     <section class="panel today-panel">
       <strong id="todayPanelTitle">오늘의 묵상</strong>
@@ -771,6 +796,23 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
       <div id="bookList" class="book-list"></div>
     </section>
   </section>
+</div>
+
+<div id="lectView" class="lect-view" role="dialog" aria-modal="true" aria-label="성경읽기" hidden>
+  <div class="lect-head">
+    <div class="lect-inner">
+      <div class="lect-nav">
+        <button id="lectPrev" class="mini-btn" type="button" aria-label="이전 날">&#8249;</button>
+        <label class="lect-date"><span id="lectTitle"></span><input id="lectDate" type="date" aria-label="날짜 선택" /></label>
+        <button id="lectNext" class="mini-btn" type="button" aria-label="다음 날">&#8250;</button>
+        <button id="lectToday" class="mini-btn" type="button">오늘</button>
+        <button id="lectClose" class="mini-btn" type="button" aria-label="닫기">&times;</button>
+      </div>
+      <div id="lectSets" class="lect-tabs"></div>
+      <div id="lectTabs" class="lect-tabs"></div>
+    </div>
+  </div>
+  <div id="lectBody" class="lect-inner lect-body"></div>
 </div>
 
 <div id="copyPopover" class="copy-popover" role="dialog" aria-live="polite">
@@ -1149,6 +1191,145 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
     if (!m) return;
     const ref = m.book + ' ' + m.chapter + ':' + m.verseStart + (m.verseEnd && m.verseEnd !== m.verseStart ? '-' + m.verseEnd : '');
     showMeditationModal([m], ref, m);
+  }
+
+  // ── 성서정과 성경읽기 ──
+  const lect = { days: null, date: todayKST(), set: 0, swapped: {} };
+  const LECT_DONE = 'bibleSimple:lectDone';
+  const EPISTLE_GOSPEL = '서신서 · 복음서';
+
+  // 하루에 본문 묶음이 여럿일 수 있어(절기 겹침, 연속/주제 연결) 하나씩 골라 읽는다
+  function lectionarySets(date) {
+    return (lect.days?.[date] || []).flatMap(([name, groups]) => {
+      const shared = groups.find(group => group[0] === EPISTLE_GOSPEL)?.[1] || [];
+      return groups.filter(group => group[0] !== EPISTLE_GOSPEL).map(([track, readings]) => ({
+        name: track ? `${name} · ${track}` : name, readings: [...readings, ...shared]
+      }));
+    });
+  }
+  function pickedReadings(set) {
+    return set.readings.map((alternatives, i) => {
+      const pick = (lect.swapped[i] || 0) % alternatives.length;
+      return { pick, alternatives, reading: alternatives[pick] };
+    });
+  }
+  function passageHTML([, book, ranges]) {
+    return ranges.map(([c1, v1, c2, v2]) => {
+      let html = '';
+      for (let c = c1; c <= c2; c++) {
+        for (const verse of getChapter(book, c).verses) {
+          if ((c === c1 && verse.v < v1) || (c === c2 && verse.v > v2)) continue;
+          html += `<p><span class="vnum">${c1 !== c2 ? c + ':' : ''}${verse.v}</span>${esc(verse.t)}</p>`;
+        }
+      }
+      return html;
+    }).join('');
+  }
+  function dateTitle(date) {
+    const d = new Date(date + 'T00:00:00Z');
+    return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${'일월화수목금토'[d.getUTCDay()]})`;
+  }
+  function renderLectionarySummary() {
+    if (!lect.days) return;
+    const today = todayKST();
+    const set = lectionarySets(today)[0];
+    const done = readJSON(LECT_DONE, {})[today];
+    $('lectSummary').textContent = set
+      ? `${done ? '✓ 읽기 완료 · ' : '오늘의 말씀: '}${set.readings.map(alternatives => alternatives[0][0]).join(', ')}`
+      : '오늘의 성서정과 본문이 없습니다.';
+  }
+  function renderLectionary() {
+    $('lectDate').value = lect.date;
+    $('lectTitle').textContent = dateTitle(lect.date);
+    const sets = lectionarySets(lect.date);
+    if (!sets.length) {
+      $('lectSets').innerHTML = $('lectTabs').innerHTML = '';
+      $('lectBody').innerHTML = `<p class="lect-note">${lect.days ? '이 날짜의 성서정과 본문이 없습니다.' : '성서정과를 불러오지 못했습니다.'}</p>`;
+      return;
+    }
+    if (!sets[lect.set]) lect.set = 0;
+    const picked = pickedReadings(sets[lect.set]);
+    $('lectSets').innerHTML = sets.length > 1
+      ? sets.map((set, i) => `<button class="mini-btn" type="button" data-set="${i}" aria-pressed="${i === lect.set}">${esc(set.name)}</button>`).join('') : '';
+    $('lectTabs').innerHTML = picked.map(({ reading }, i) => `<button class="mini-btn" type="button" data-tab="${i}" aria-pressed="${i === 0}">${esc(reading[0])}</button>`).join('');
+    const done = readJSON(LECT_DONE, {})[lect.date];
+    $('lectBody').innerHTML =
+      `<p class="lect-note">${esc(sets[lect.set].name)}<br>오늘의 말씀: ${esc(picked.map(item => item.reading[0]).join(', '))}</p>` +
+      picked.map(({ reading, alternatives, pick }, i) => {
+        const other = alternatives[(pick + 1) % alternatives.length];
+        return `<h3 data-section="${i}">${esc(reading[0])}</h3>` +
+          (alternatives.length > 1 ? `<button class="mini-btn" type="button" data-swap="${i}">다른 본문: ${esc(other[0])}</button>` : '') +
+          (reading[1] ? passageHTML(reading) : '<p class="lect-note">앱의 성경에 없어 본문을 표시할 수 없습니다.</p>');
+      }).join('') +
+      `<label class="lect-done"><input id="lectDoneBox" type="checkbox"${done ? ' checked' : ''}> 읽기 완료</label>` +
+      '<p class="lect-note">개정 공동 성서정과(RCL) © 1992 Consultation on Common Texts</p>';
+  }
+  function setActiveTab(index) {
+    const tabs = [...$('lectTabs').children];
+    if (tabs[index]?.getAttribute('aria-pressed') === 'true') return;
+    tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', i === index));
+    tabs[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function setLectionaryDate(date) {
+    if (!date) return;
+    Object.assign(lect, { date, set: 0, swapped: {} });
+    renderLectionary();
+    $('lectView').scrollTop = 0;
+  }
+  function shiftLectionaryDate(days) {
+    setLectionaryDate(new Date(Date.parse(lect.date + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10));
+  }
+  function closeLectionary() { $('lectView').hidden = true; document.body.style.overflow = ''; }
+  $('lectOpen').addEventListener('click', () => {
+    $('lectView').hidden = false; document.body.style.overflow = 'hidden';
+    setLectionaryDate(todayKST());
+  });
+  $('lectClose').addEventListener('click', closeLectionary);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeLectionary(); });
+  $('lectPrev').addEventListener('click', () => shiftLectionaryDate(-1));
+  $('lectNext').addEventListener('click', () => shiftLectionaryDate(1));
+  $('lectToday').addEventListener('click', () => setLectionaryDate(todayKST()));
+  $('lectDate').addEventListener('change', event => setLectionaryDate(event.target.value));
+  $('lectSets').addEventListener('click', event => {
+    const button = event.target.closest('[data-set]');
+    if (!button) return;
+    lect.set = Number(button.dataset.set); lect.swapped = {};
+    renderLectionary(); $('lectView').scrollTop = 0;
+  });
+  $('lectTabs').addEventListener('click', event => {
+    const button = event.target.closest('[data-tab]');
+    if (button) $('lectBody').querySelector(`[data-section="${button.dataset.tab}"]`).scrollIntoView({ block: 'start' });
+  });
+  $('lectBody').addEventListener('click', event => {
+    const button = event.target.closest('[data-swap]');
+    if (!button) return;
+    const index = button.dataset.swap;
+    lect.swapped[index] = (lect.swapped[index] || 0) + 1;
+    const top = $('lectView').scrollTop;
+    renderLectionary(); $('lectView').scrollTop = top;
+  });
+  $('lectBody').addEventListener('change', event => {
+    if (event.target.id !== 'lectDoneBox') return;
+    const done = readJSON(LECT_DONE, {});
+    if (event.target.checked) done[lect.date] = true; else delete done[lect.date];
+    writeJSON(LECT_DONE, done);
+    renderLectionarySummary();
+  });
+  $('lectView').addEventListener('scroll', () => {
+    const limit = document.querySelector('.lect-head').getBoundingClientRect().bottom + 40;
+    const sections = [...$('lectBody').querySelectorAll('[data-section]')];
+    setActiveTab(Math.max(0, sections.filter(section => section.getBoundingClientRect().top <= limit).length - 1));
+  }, { passive: true });
+  async function loadLectionary() {
+    try {
+      const response = await fetch('lectionary.json');
+      if (!response.ok) throw new Error(response.status);
+      lect.days = (await response.json()).days;
+      renderLectionarySummary();
+    } catch {
+      $('lectSummary').textContent = '성서정과를 불러오지 못했습니다.';
+    }
+    if (!$('lectView').hidden) renderLectionary();
   }
 
   function applyTheme(theme) { document.body.dataset.theme = theme === 'default' ? '' : theme; els.themeSelect.value = theme; localStorage.setItem(STORAGE.theme, theme); }
@@ -1580,6 +1761,7 @@ document.addEventListener('keydown', event => {
 
   // 초기 로드
   loadMeditations();
+  loadLectionary();
 
 })();
 </script>
