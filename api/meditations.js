@@ -1,6 +1,7 @@
 // 노션의 묵상 페이지를 읽어 성경앱 형식으로 돌려줍니다.
 // 각 날짜의 묵상은 그날 아침 6시(한국 시간)부터 공개합니다.
-// 필요한 환경 변수: NOTION_TOKEN (Vercel 설정에만 넣습니다)
+// NOTION_TOKEN(Vercel 설정에만 넣습니다)이 있으면 노션을 직접 읽고,
+// 없으면 함께 올린 _meditations.json(노션에서 옮겨 둔 사본)을 씁니다.
 
 // 해가 바뀌면 새 상위 페이지를 여기에 추가합니다.
 const SOURCES = [
@@ -9,6 +10,7 @@ const SOURCES = [
 const RECENT = 40;
 const ICONS = { '성경속으로': '💡', '묵상': '🌱', '오늘 해야 할 일': '🏡', '기도': '🙏' };
 const cache = new Map();
+const saved = require('./_meditations.json');
 
 async function children(id, token) {
   const blocks = [];
@@ -41,7 +43,8 @@ function toMeditation(entry, blocks) {
       const m = t.match(/^성경읽기\s*:\s*(.+?)\s+(\d+):(\d+)(?:\s*[~\-]\s*(\d+))?(.*)$/);
       if (m) {
         const extra = m[5].match(/\(([^)]+)\)/);
-        source = `${m[1]} ${m[2]}:${m[3]}${m[4] ? `~${m[4]}` : ''}${extra ? `, ${extra[1]}` : ''}`;
+        const where = t.replace(/^성경읽기\s*:\s*/, '').replace(/\s*\([^)]*\)\s*$/, '');
+        source = `${where}${extra ? `, ${extra[1]}` : ''}`;
         ref = { book: m[1], chapter: +m[2], verseStart: +m[3], verseEnd: +(m[4] || m[3]) };
         parts.push('📖 성경읽기');
       } else {
@@ -93,7 +96,11 @@ async function load(token, now) {
 
 module.exports = async (req, res) => {
   const token = process.env.NOTION_TOKEN;
-  if (!token) return res.status(200).json({ meditations: [] });
+  if (!token) {
+    const until = openDate();
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    return res.status(200).json({ meditations: saved.filter(m => m.date <= until).slice(0, RECENT) });
+  }
   try {
     const meditations = await load(token);
     res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
@@ -106,3 +113,4 @@ module.exports = async (req, res) => {
 };
 module.exports.load = load;
 module.exports.openDate = openDate;
+module.exports.toMeditation = toMeditation;
