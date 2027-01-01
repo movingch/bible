@@ -1592,17 +1592,20 @@ document.addEventListener('keydown', event => {
       const json = await resp.json();
       const docs = json.documents || [];
       listEl.innerHTML = '<div class="med-loading">문서 ' + docs.length + '개 처리 중...</div>';
+      // 노션 묵상 (실패해도 기존 묵상은 그대로 보입니다)
+      const fromNotion = await fetch('/api/meditations')
+        .then(r => r.ok ? r.json() : null).then(j => j?.meditations || []).catch(() => []);
       medState.all = docs.map(d => {
         const f = d.fields || {};
         const get = k => f[k]?.stringValue ?? (f[k]?.integerValue !== undefined ? String(f[k].integerValue) : '') ?? '';
         return {
           id: d.name.split('/').pop(),
-          date: get('date'), book: get('book'),
+          date: get('date'), book: ({'여호수아기':'여호수아','사무엘기상':'사무엘상','사무엘기하':'사무엘하','역대기상':'역대상','역대기하':'역대하','요한1서':'요한일서','요한2서':'요한이서','요한3서':'요한삼서'})[get('book')] || get('book'),
           chapter: Number(get('chapter')), verseStart: Number(get('verseStart')),
           verseEnd: Number(get('verseEnd')), title: get('title'),
           content: get('content'), series: get('series')
         };
-      }).sort((a,b) => (b.date||'').localeCompare(a.date||''));
+      }).concat(fromNotion).sort((a,b) => (b.date||'').localeCompare(a.date||''));
       medState.loaded = true;
       renderMeditationMarkers();
       renderMeditationCalendar();

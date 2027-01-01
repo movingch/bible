@@ -119,10 +119,15 @@
           const f = d.fields || {};
           const s = k => f[k]?.stringValue ?? '';
           const n = k => Number(f[k]?.integerValue ?? f[k]?.stringValue ?? 0);
-          return { date: s('date'), book: s('book'), chapter: n('chapter'),
+          return { date: s('date'), book: ({'여호수아기':'여호수아','사무엘기상':'사무엘상','사무엘기하':'사무엘하','역대기상':'역대상','역대기하':'역대하','요한1서':'요한일서','요한2서':'요한이서','요한3서':'요한삼서'})[s('book')] || s('book'), chapter: n('chapter'),
             verseStart: n('verseStart'), verseEnd: n('verseEnd'),
             title: s('title'), content: s('content'), series: s('series') };
-        }).sort((a,b) => b.date.localeCompare(a.date));
+        });
+        // 노션 묵상 (실패해도 기존 묵상은 그대로 보입니다)
+        const fromNotion = await fetch('/api/meditations')
+          .then(r => r.ok ? r.json() : null).then(j => j?.meditations || []).catch(() => []);
+        docs.push(...fromNotion);
+        docs.sort((a,b) => b.date.localeCompare(a.date));
 
         // URL 파라미터로 날짜 지정 가능 (?date=2026-06-27)
         const params = new URLSearchParams(location.search);
