@@ -99,7 +99,7 @@ module.exports = async (req, res) => {
   if (!token) {
     const until = openDate();
     res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-    return res.status(200).json({ meditations: saved.filter(m => m.date <= until).slice(0, RECENT) });
+    return res.status(200).json({ meditations: saved.filter(m => m.date <= until) });
   }
   try {
     const meditations = await load(token);
