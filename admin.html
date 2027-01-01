@@ -192,7 +192,7 @@ const fBook = document.getElementById('fBook');
 BOOKS.forEach(b => fBook.innerHTML += `<option value="${b}">${b}</option>`);
 
 // 오늘 날짜 기본값
-document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+document.getElementById('fDate').value = new Date(Date.now() + 9*60*60*1000).toISOString().slice(0,10);
 
 // ── 인증 ──
 onAuthStateChanged(auth, user => {
@@ -312,7 +312,7 @@ document.getElementById('clearBtn').addEventListener('click', clearForm);
 
 function clearForm() {
   ['fTitle','fContent','fSeries'].forEach(id => document.getElementById(id).value = '');
-  document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('fDate').value = new Date(Date.now() + 9*60*60*1000).toISOString().slice(0,10);
   document.getElementById('fBook').value = '';
   document.getElementById('fChapter').value = '';
   document.getElementById('fVerseStart').value = '';
