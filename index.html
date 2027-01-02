@@ -636,6 +636,8 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
 
 .lect-open{width:100%}
 .lect-note{margin-top:8px;font-size:.85rem;color:var(--muted);line-height:1.6}
+.read-invite{margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:16px;text-align:center}
+.read-invite p{margin:0 0 10px;font-weight:700}
 .lect-view{position:fixed;inset:0;z-index:8000;overflow-y:auto;background:var(--paper);color:var(--ink);overscroll-behavior:contain}
 .lect-view[hidden]{display:none}
 .lect-head{position:sticky;top:0;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 0 4px}
@@ -1295,10 +1297,21 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
     setLectionaryDate(new Date(Date.parse(lect.date + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10));
   }
   function closeLectionary() { $('lectView').hidden = true; document.body.style.overflow = ''; }
-  $('lectOpen').addEventListener('click', () => {
+  function openLectionary() {
     $('lectView').hidden = false; document.body.style.overflow = 'hidden';
     setLectionaryDate(todayKST());
+  }
+  $('lectOpen').addEventListener('click', openLectionary);
+  // 묵상 아래의 성경읽기 바로가기. 공유 페이지(meditation.html)에서는 /#read로 들어온다
+  $('meditationModalContent').addEventListener('click', event => {
+    if (!event.target.closest('[data-open-lect]')) return;
+    $('meditationModalOverlay').classList.remove('show');
+    openLectionary();
   });
+  if (location.hash === '#read') {
+    history.replaceState(null, '', location.pathname);
+    openLectionary();
+  }
   $('lectClose').addEventListener('click', closeLectionary);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeLectionary(); });
   $('lectPrev').addEventListener('click', () => shiftLectionaryDate(-1));
@@ -1725,6 +1738,7 @@ document.addEventListener('keydown', event => {
           </div>
         `).join('')}
       </div>
+      <div class="read-invite"><p>올해는 성경을 열심히 읽어보아요!</p><button class="mini-btn primary-btn" type="button" data-open-lect>📖 성경읽기</button></div>
     `;
     // 단일 묵상이면 공유+댓글, 여러 개면 댓글만 (첫 번째 기준)
     const comments = document.getElementById('meditationComments');
