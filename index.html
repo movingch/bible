@@ -1289,7 +1289,7 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
   }
   function setLectionaryDate(date) {
     if (!date) return;
-    Object.assign(lect, { date, set: 0, swapped: {} });
+    Object.assign(lect, { date, set: 0, swapped: {}, autoDone: true });
     renderLectionary();
     $('lectView').scrollTop = 0;
   }
@@ -1336,17 +1336,28 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
     const top = $('lectView').scrollTop;
     renderLectionary(); $('lectView').scrollTop = top;
   });
-  $('lectBody').addEventListener('change', event => {
-    if (event.target.id !== 'lectDoneBox') return;
+  function setLectionaryDone(isDone) {
     const done = readJSON(LECT_DONE, {});
     // 고른 묶음과 본문을 함께 적어 두어야 읽은 성경 목록에 실제로 읽은 본문이 나온다
-    if (event.target.checked) done[lect.date] = pickedReadings(lectionarySets(lect.date)[lect.set]).map(item => item.reading);
+    if (isDone) done[lect.date] = pickedReadings(lectionarySets(lect.date)[lect.set]).map(item => item.reading);
     else delete done[lect.date];
     writeJSON(LECT_DONE, done);
+    lect.autoDone = false; // 직접 해제한 체크를 스크롤이 곧바로 되돌리지 않게 한다
     renderLectionarySummary();
     renderMeditationCalendar();
     renderReadList();
+  }
+  $('lectBody').addEventListener('change', event => {
+    if (event.target.id === 'lectDoneBox') setLectionaryDone(event.target.checked);
   });
+  // 본문 끝의 체크 칸이 보일 때까지 내리면 읽은 것으로 적는다
+  function markLectionaryReadAtEnd() {
+    const box = $('lectDoneBox');
+    if (!lect.autoDone || !box || box.checked || $('lectView').scrollTop <= 0) return;
+    if (box.getBoundingClientRect().bottom > $('lectView').clientHeight) return;
+    box.checked = true;
+    setLectionaryDone(true);
+  }
 
   // ── 읽은 성경 (성경읽기 + 묵상) ──
   const MED_DONE = 'bibleSimple:medDone'; // meditation.html과 함께 쓴다
@@ -1391,7 +1402,7 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
       `<div><div class="read-date">${Number(date.slice(0, 4))}년 ${dateTitle(date)}</div>` +
       entries.map(({ reading: [ref, book, ranges], from }) =>
         `<button class="read-item" type="button"${ranges ? ` data-book="${esc(book)}" data-chapter="${Number(ranges[0][0])}" data-verse="${Number(ranges[0][1])}"` : ' disabled'}><span>${esc(ref)}</span><span class="read-from">${esc(from.join(' · '))}</span></button>`).join('') +
-      '</div>').join('') || '<p class="hint">성경읽기에서 읽기 완료를 누르거나 묵상을 열면 여기에 모입니다.</p>';
+      '</div>').join('') || '<p class="hint">성경읽기를 끝까지 내리거나 묵상을 열면 여기에 모입니다.</p>';
   }
   $('readList').addEventListener('click', event => {
     const item = event.target.closest('.read-item');
@@ -1407,6 +1418,7 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
     const limit = document.querySelector('.lect-head').getBoundingClientRect().bottom + 40;
     const sections = [...$('lectBody').querySelectorAll('[data-section]')];
     setActiveTab(Math.max(0, sections.filter(section => section.getBoundingClientRect().top <= limit).length - 1));
+    markLectionaryReadAtEnd();
   }, { passive: true });
   async function loadLectionary() {
     try {
