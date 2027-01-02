@@ -645,7 +645,11 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
 .read-invite{margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:16px;text-align:center}
 .read-invite p{margin:0 0 10px;font-weight:700}
 .lect-view{position:fixed;inset:0;z-index:8000;overflow-y:auto;background:var(--paper);color:var(--ink);overscroll-behavior:contain}
-.home-link{display:inline-flex;align-items:center;gap:9px;color:var(--ink);font-weight:900;font-size:.95rem;text-decoration:none}
+.home-pill{margin-left:auto;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--soft-blue);color:var(--blue-dark);font-size:.85rem;white-space:nowrap}
+.lect-tabrow{display:flex;align-items:center;gap:6px}
+.lect-tabrow .home-pill{flex:0 0 auto;margin:0;font-weight:800;text-decoration:none}
+.lect-tabrow .lect-tabs{flex:1;min-width:0}
+.home-link{display:flex;align-items:center;gap:9px;color:var(--ink);font-weight:900;font-size:.95rem;text-decoration:none}
 .home-logo{width:34px;height:34px;border-radius:9px;overflow:hidden;background:#000;flex:0 0 auto}
 .home-logo img{display:block;width:114%;max-width:none;margin:-2.5% 0 0 -4%}
 .lect-view[hidden]{display:none}
@@ -835,7 +839,7 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
         <button id="lectClose" class="mini-btn" type="button" aria-label="닫기">&times;</button>
       </div>
       <div id="lectSets" class="lect-tabs"></div>
-      <div id="lectTabs" class="lect-tabs"></div>
+      <div class="lect-tabrow"><a class="home-pill" href="/" data-home>🏠 홈</a><div id="lectTabs" class="lect-tabs"></div></div>
     </div>
   </div>
   <div id="lectBody" class="lect-inner lect-body"></div>
@@ -850,7 +854,7 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
 
 <div id="meditationModalOverlay" class="meditation-modal-overlay" role="dialog" aria-modal="true">
   <div class="meditation-modal">
-    <div class="meditation-modal-head"><a class="home-link" href="/" data-home aria-label="홈으로"><span class="home-logo"><img src="/apple-touch-icon.png" alt="" /></span>움공바이블:새번역</a><button class="meditation-modal-close" id="meditationModalClose" aria-label="닫기">&times;</button></div>
+    <div class="meditation-modal-head"><a class="home-link" href="/" data-home aria-label="홈으로"><span class="home-logo"><img src="/apple-touch-icon.png" alt="" /></span>움공바이블:새번역<span class="home-pill">🏠 홈</span></a><button class="meditation-modal-close" id="meditationModalClose" aria-label="닫기">&times;</button></div>
     <div id="meditationModalContent"></div>
     <div id="meditationModalActions" class="today-actions" style="display:none;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)">
       <button id="modalGoBtn" class="mini-btn primary-btn" type="button">본문으로 이동</button>
