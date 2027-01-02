@@ -170,6 +170,7 @@
         `;
         window._med = med;
         window._ref = ref;
+        markRead();
         document.getElementById('myNickLabel').textContent = getMyNickname();
         loadComments(med.date);
         document.getElementById('commentInput').addEventListener('keydown', e => {
@@ -178,6 +179,16 @@
       } catch(e) {
         document.getElementById('card').innerHTML = `<div class="error">오류: ${e.message}</div>`;
       }
+    }
+
+    // 묵상을 열면 성경앱(index.html)의 '읽은 성경' 목록에 적는다
+    function markRead() {
+      const KEY = 'bibleSimple:medDone', m = window._med;
+      try {
+        const done = JSON.parse(localStorage.getItem(KEY)) || {};
+        done[`${m.date}|${window._ref}`] = { date: m.date, reading: [window._ref, m.book, [[m.chapter, m.verseStart, m.chapter, m.verseEnd || m.verseStart]]] };
+        localStorage.setItem(KEY, JSON.stringify(done));
+      } catch { /* 저장이 막힌 브라우저에서도 묵상은 보인다 */ }
     }
 
     function goBible() {
