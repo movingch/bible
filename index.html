@@ -636,6 +636,8 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
 
 .lect-open{width:100%}
 .lect-note{margin-top:8px;font-size:.85rem;color:var(--muted);line-height:1.6}
+.read-invite{margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:16px;text-align:center}
+.read-invite p{margin:0 0 10px;font-weight:700}
 .lect-view{position:fixed;inset:0;z-index:8000;overflow-y:auto;background:var(--paper);color:var(--ink);overscroll-behavior:contain}
 .lect-view[hidden]{display:none}
 .lect-head{position:sticky;top:0;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 0 4px}
@@ -654,6 +656,12 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
 .lect-body p{margin:0 0 .5em}
 .lect-done{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:36px;padding:18px;border:1px solid var(--line);border-radius:16px;font-weight:900;cursor:pointer}
 .lect-done input{width:22px;height:22px}
+.read-list{max-height:320px;overflow-y:auto;margin-top:10px;display:grid;gap:12px}
+.read-date{font-size:.78rem;color:var(--muted);font-weight:700;margin-bottom:2px}
+.read-item{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:6px 2px;border:0;background:none;color:inherit;font:inherit;font-size:.9rem;font-weight:800;text-align:left;cursor:pointer}
+.read-item:hover{color:var(--blue)}
+.read-item:disabled{cursor:default;color:inherit}
+.read-from{flex:none;font-size:.72rem;font-weight:700;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -788,6 +796,10 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
     </div>
   </section>
 
+<section class="panel">
+      <strong>읽은 성경</strong>
+      <div id="readList" class="read-list"></div>
+    </section>
 <section class="panel bookmark-panel">
       <strong>즐겨찾기 / 북마크</strong>
       <div id="bookmarkList" class="bookmark-list"></div>
@@ -1285,10 +1297,21 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
     setLectionaryDate(new Date(Date.parse(lect.date + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10));
   }
   function closeLectionary() { $('lectView').hidden = true; document.body.style.overflow = ''; }
-  $('lectOpen').addEventListener('click', () => {
+  function openLectionary() {
     $('lectView').hidden = false; document.body.style.overflow = 'hidden';
     setLectionaryDate(todayKST());
+  }
+  $('lectOpen').addEventListener('click', openLectionary);
+  // 묵상 아래의 성경읽기 바로가기. 공유 페이지(meditation.html)에서는 /#read로 들어온다
+  $('meditationModalContent').addEventListener('click', event => {
+    if (!event.target.closest('[data-open-lect]')) return;
+    $('meditationModalOverlay').classList.remove('show');
+    openLectionary();
   });
+  if (location.hash === '#read') {
+    history.replaceState(null, '', location.pathname);
+    openLectionary();
+  }
   $('lectClose').addEventListener('click', closeLectionary);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeLectionary(); });
   $('lectPrev').addEventListener('click', () => shiftLectionaryDate(-1));
@@ -1316,10 +1339,69 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
   $('lectBody').addEventListener('change', event => {
     if (event.target.id !== 'lectDoneBox') return;
     const done = readJSON(LECT_DONE, {});
-    if (event.target.checked) done[lect.date] = true; else delete done[lect.date];
+    // 고른 묶음과 본문을 함께 적어 두어야 읽은 성경 목록에 실제로 읽은 본문이 나온다
+    if (event.target.checked) done[lect.date] = pickedReadings(lectionarySets(lect.date)[lect.set]).map(item => item.reading);
+    else delete done[lect.date];
     writeJSON(LECT_DONE, done);
     renderLectionarySummary();
     renderMeditationCalendar();
+    renderReadList();
+  });
+
+  // ── 읽은 성경 (성경읽기 + 묵상) ──
+  const MED_DONE = 'bibleSimple:medDone'; // meditation.html과 함께 쓴다
+  function medRef(m) { return `${m.book} ${m.chapter}:${m.verseStart}${m.verseEnd && m.verseEnd !== m.verseStart ? '-' + m.verseEnd : ''}`; }
+  function medKey(m) { return `${m.date}|${medRef(m)}`; }
+  // 묵상은 열어 보면 그 본문을 읽은 것으로 적는다
+  function markMedRead(meditations) {
+    const done = readJSON(MED_DONE, {});
+    for (const m of meditations) done[medKey(m)] = { date: m.date, reading: [medRef(m), m.book, [[m.chapter, m.verseStart, m.chapter, m.verseEnd || m.verseStart]]] };
+    writeJSON(MED_DONE, done);
+    renderMeditationCalendar();
+    renderReadList();
+  }
+  function readDates() {
+    return new Set([...Object.keys(readJSON(LECT_DONE, {})), ...Object.values(readJSON(MED_DONE, {})).map(item => item.date)]);
+  }
+  function containsReading([, book, ranges], [, otherBook, otherRanges]) {
+    const before = (c1, v1, c2, v2) => c1 < c2 || (c1 === c2 && v1 <= v2);
+    return !!ranges && !!otherRanges && book === otherBook && otherRanges.every(([c1, v1, c2, v2]) =>
+      ranges.some(([a1, b1, a2, b2]) => before(a1, b1, c1, v1) && before(c2, v2, a2, b2)));
+  }
+  // 날짜별로 모으고, 한쪽이 다른 쪽에 들어 있는 본문은 한 줄로 합친다
+  function readEntries() {
+    const byDate = {};
+    const add = (date, reading, from) => {
+      const entries = byDate[date] ||= [];
+      const same = entries.find(entry => entry.reading[0] === reading[0] || containsReading(entry.reading, reading) || containsReading(reading, entry.reading));
+      if (!same) { entries.push({ reading, from: [from] }); return; }
+      if (containsReading(reading, same.reading)) same.reading = reading;
+      if (!same.from.includes(from)) same.from.push(from);
+    };
+    for (const [date, saved] of Object.entries(readJSON(LECT_DONE, {}))) {
+      // 예전 기록은 true만 남아 있어 그날의 첫 본문으로 본다
+      const readings = Array.isArray(saved) ? saved : (lectionarySets(date)[0]?.readings || []).map(alternatives => alternatives[0]);
+      readings.forEach(reading => add(date, reading, '성경읽기'));
+    }
+    for (const { date, reading } of Object.values(readJSON(MED_DONE, {}))) add(date, reading, '묵상');
+    return Object.entries(byDate).sort(([a], [b]) => b.localeCompare(a));
+  }
+  function renderReadList() {
+    $('readList').innerHTML = readEntries().map(([date, entries]) =>
+      `<div><div class="read-date">${Number(date.slice(0, 4))}년 ${dateTitle(date)}</div>` +
+      entries.map(({ reading: [ref, book, ranges], from }) =>
+        `<button class="read-item" type="button"${ranges ? ` data-book="${esc(book)}" data-chapter="${Number(ranges[0][0])}" data-verse="${Number(ranges[0][1])}"` : ' disabled'}><span>${esc(ref)}</span><span class="read-from">${esc(from.join(' · '))}</span></button>`).join('') +
+      '</div>').join('') || '<p class="hint">성경읽기에서 읽기 완료를 누르거나 묵상을 열면 여기에 모입니다.</p>';
+  }
+  $('readList').addEventListener('click', event => {
+    const item = event.target.closest('.read-item');
+    if (item) goto(item.dataset.book, item.dataset.chapter, item.dataset.verse);
+  });
+  window.addEventListener('storage', event => {
+    if (event.key !== LECT_DONE && event.key !== MED_DONE) return;
+    renderLectionarySummary();
+    renderMeditationCalendar();
+    renderReadList();
   });
   $('lectView').addEventListener('scroll', () => {
     const limit = document.querySelector('.lect-head').getBoundingClientRect().bottom + 40;
@@ -1332,6 +1414,7 @@ mark{background:#fff1a8;border-radius:4px;padding:0 2px;color:#1f2430}
       if (!response.ok) throw new Error(response.status);
       lect.days = (await response.json()).days;
       renderLectionarySummary();
+      renderReadList();
     } catch {
       $('lectSummary').textContent = '성서정과를 불러오지 못했습니다.';
     }
@@ -1473,6 +1556,7 @@ document.addEventListener('keydown', event => {
   applySectionVisibility(localStorage.getItem(STORAGE.sections) !== '0');
   renderTodayScripture(false);
   renderBookmarks();
+  renderReadList();
   if (!restoreLastPosition()) render();
 
   // ══════════════════════════════════════════════
@@ -1642,6 +1726,7 @@ document.addEventListener('keydown', event => {
     const content = document.getElementById('meditationModalContent');
     const actions = document.getElementById('meditationModalActions');
     if (!meditations.length) return;
+    markMedRead(meditations);
     content.innerHTML = `
       <div class="meditation-modal-ref">${esc(refLabel)}</div>
       <div class="meditation-modal-list">
@@ -1653,6 +1738,7 @@ document.addEventListener('keydown', event => {
           </div>
         `).join('')}
       </div>
+      <div class="read-invite"><p>올해는 성경을 열심히 읽어보아요!</p><button class="mini-btn primary-btn" type="button" data-open-lect>📖 성경읽기</button></div>
     `;
     // 단일 묵상이면 공유+댓글, 여러 개면 댓글만 (첫 번째 기준)
     const comments = document.getElementById('meditationComments');
@@ -1711,12 +1797,12 @@ document.addEventListener('keydown', event => {
     const dows = ['일','월','화','수','목','금','토'];
     let html = dows.map(d => `<div class="med-cal-dow">${d}</div>`).join('');
     for (let i = 0; i < firstDay; i++) html += `<div class="med-cal-day empty"></div>`;
-    const readDates = readJSON(LECT_DONE, {});
+    const read = readDates();
     for (let d = 1; d <= daysInMonth; d++) {
       const hasMed = datesWithMed.has(d);
       const isToday = isCurrentMonth && d === today.getDate();
       const dateStr = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-      const isRead = !!readDates[dateStr];
+      const isRead = read.has(dateStr);
       let cls = 'med-cal-day';
       if (hasMed) cls += ' has-med';
       if (isRead) cls += ' is-read';
