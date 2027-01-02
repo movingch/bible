@@ -33,6 +33,9 @@
       display: flex; align-items: center; gap: 4px;
     }
     .header a:hover { text-decoration: underline; }
+    .header .home-link { gap: 9px; font-size: 1rem; font-weight: 900; color: #1a2a3a; }
+    .home-logo { width: 38px; height: 38px; border-radius: 10px; overflow: hidden; background: #000; flex: 0 0 auto; }
+    .home-logo img { display: block; width: 114%; max-width: none; margin: -2.5% 0 0 -4%; }
     .card {
       background: #fff;
       border-radius: 24px;
@@ -98,7 +101,7 @@
 </head>
 <body>
   <div class="header">
-    <a href="https://bible.movech.kr">← 움공바이블로 이동</a>
+    <a class="home-link" href="/" aria-label="홈으로"><span class="home-logo"><img src="/apple-touch-icon.png" alt="" /></span>움공바이블:새번역</a>
   </div>
 
   <div class="card" id="card">
